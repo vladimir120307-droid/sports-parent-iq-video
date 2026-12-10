@@ -163,6 +163,10 @@
     background:linear-gradient(to top, rgba(4,8,15,.97) 62%, rgba(4,8,15,0)); transform:translateY(105%); transition:transform .45s cubic-bezier(.2,.85,.25,1); }
   .choices.show { transform:none; }
   .qrow { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; }
+  .qtools { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
+  .qtools .pausebtn { margin-top:0; width:40px; height:40px; flex:0 0 40px; }
+  .hideiq .hud .iq, .hideiq .delta { display:none !important; }
+  .start .honest { font-weight:900; font-size:17px; letter-spacing:.01em; margin:0 0 6px; color:var(--yellow); }
   .q { font-family:var(--cond); font-size:27px; font-weight:800; line-height:1.02; text-shadow:0 2px 10px rgba(0,0,0,.5); }
   .choices.show .q { animation:fadeUp .4s .05s both; }
   .clock { position:relative; width:58px; height:58px; flex:0 0 58px; }
@@ -403,12 +407,15 @@
   <div class="choices" id="choices">
     <div class="qrow">
       <div class="q" id="q"></div>
+      <div class="qtools">
+      <button class="pausebtn" id="qPauseBtn" type="button" aria-label="Pause"><i></i><i></i></button>
       <div class="clock" id="clock">
         <svg width="58" height="58" viewBox="0 0 56 56">
           <circle cx="28" cy="28" r="24" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.18)" stroke-width="5" />
           <circle id="ring" cx="28" cy="28" r="24" fill="none" stroke="#f5c518" stroke-width="5" stroke-linecap="round" stroke-dasharray="150.8" stroke-dashoffset="0" />
         </svg>
         <div class="t" id="clockT"></div>
+      </div>
       </div>
     </div>
     <div id="opts"></div>
@@ -429,7 +436,8 @@
     <div class="sin wait" id="sin">
       <div class="kicker">KSNN · SPORTS PARENT IQ</div>
       <div class="title">Which<br>Parent<br>Are <em>You?</em></div>
-      <div class="lead">Ten kinds of sports parents. Each answer scores your Sports Parent IQ as the shot clock runs.</div>
+      <div class="honest">No judging. Answer like nobody's watching.</div>
+      <div class="lead">Ten kinds of sports parents. Fifteen seconds a scene. Your Sports Parent IQ comes at the end.</div>
       <button class="bigbtn" id="playBtn">▶ Tap to play</button>
       <div class="styles" id="styles"><span>SCENE 4 IN</span><button data-s="pixar" class="on">Pixar style</button><button data-s="live">Live action</button></div>
       <div class="note sound"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 5.8h2.6L7.8 2.6v10.8L4.1 10.2H1.5z" fill="currentColor"/><path d="M10.4 5.3a3.6 3.6 0 0 1 0 5.4M12.6 3.2a6.6 6.6 0 0 1 0 9.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>Sound on</div>
@@ -486,7 +494,7 @@
   <div class="wipe" id="wipe" aria-hidden="true"><div class="wb"><div class="wt" id="wipeT"></div></div></div>
 </div>
 
-<script src="content.js?v=20261127vo"></script><!-- bump with every content change, or browsers keep the old file -->
+<script src="content.js?v=20261210hm"></script><!-- bump with every content change, or browsers keep the old file -->
 <script>
 (() => {
   "use strict";
@@ -927,8 +935,7 @@
   const bars = (on) => $('bars').classList.toggle('on', on);
   // How a pick lands: the score moves, and strong or bad picks get felt.
   function outcome(d) {
-    safely(() => popDelta(d));
-    safely(() => showIQ(st.iq, true));
+    if (!G.hideIQ) { safely(() => popDelta(d)); safely(() => showIQ(st.iq, true)); }   // Honest Mode keeps the score for the result
     safely(() => {
       if (d >= 6) { SFX.play('good'); buzz(30); if (!calm()) FX.cannons(); }
       else if (d > 0) { SFX.play('good'); buzz(20); if (!calm()) FX.sparkle(); }
@@ -1204,7 +1211,9 @@
   function ask(m) {
     return new Promise((resolve) => {
       $('q').textContent = m.q;
-      $('opts').innerHTML = m.a.map((a, k) => '<button class="opt" style="--i:' + k + '" data-k="' + k + '"><span class="k">' + 'ABCDE'[k] + '</span><span>' + esc(a.t) + '</span></button>').join('');
+      const order = m.a.map((_, k) => k);
+      if (G.shuffleAnswers) shuffle(order);       // a new order every time; data-k keeps the answer's own index
+      $('opts').innerHTML = order.map((k, pos) => '<button class="opt" style="--i:' + pos + '" data-k="' + k + '"><span class="k">' + 'ABCDE'[pos] + '</span><span>' + esc(m.a[k].t) + '</span></button>').join('');
       $('opts').classList.toggle('five', m.a.length > 4);
       const secs = m.shotClock || G.shotClock, ring = $('ring'), clock = $('clock'), C = 150.8, t0 = gameNow();
       let settled = false, lastSec = secs;
@@ -1230,8 +1239,8 @@
       }, 50);
       const onKey = (e) => {                    // A-E or 1-5 on a keyboard
         if (PAUSE.on) return;
-        const k = 'abcde'.indexOf(String(e.key).toLowerCase()), n = '12345'.indexOf(e.key), idx = k >= 0 ? k : n;
-        if (idx >= 0 && idx < m.a.length) settle(idx, false);
+        const k = 'abcde'.indexOf(String(e.key).toLowerCase()), n = '12345'.indexOf(e.key), pos = k >= 0 ? k : n;
+        if (pos >= 0 && pos < order.length) settle(order[pos], false);   // the letter on screen, not the answer's index
       };
       document.addEventListener('keydown', onKey);
       clock.classList.remove('hot', 'beat');
@@ -1820,8 +1829,8 @@
   $('again').addEventListener('click', start);
   // Pause: the button by the IQ counter, P or Esc; a tap anywhere (or P, Esc, Space, Enter) resumes.
   // Their pointerdown never reaches the stage, so a pause or resume tap can't also skip a scene card.
-  ['pauseBtn', 'pauseCover'].forEach((id) => $(id).addEventListener('pointerdown', (e) => e.stopPropagation()));
-  $('pauseBtn').addEventListener('click', () => { if (canPause()) setPause(true); });
+  ['pauseBtn', 'qPauseBtn', 'pauseCover'].forEach((id) => $(id).addEventListener('pointerdown', (e) => e.stopPropagation()));
+  ['pauseBtn', 'qPauseBtn'].forEach((id) => $(id).addEventListener('click', () => { if (canPause()) setPause(true); }));
   $('pauseCover').addEventListener('click', () => setPause(false));
   document.addEventListener('keydown', (e) => {
     const k = String(e.key).toLowerCase(), toggle = k === 'p' || k === 'escape';
@@ -1832,6 +1841,7 @@
   }, true);
   $('compare').addEventListener('click', () => { unlock(); replay(st.liveIdx, st.shown === 'live' ? 'pixar' : 'live'); });
   setIQ(G.baseIQ); $('hudMoment').textContent = 'GAME DAY';
+  document.body.classList.toggle('hideiq', !!G.hideIQ);
   buildMosaic();
   visitReady.then(async () => {                // a poster frame behind the start screen, then the intro starts loading
     pips(0); $('hudMoment').textContent = 'GAME DAY';

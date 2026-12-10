@@ -30,7 +30,9 @@
  */
 window.GAME = {
   baseIQ: 100,
-  shotClock: 30,            // seconds per question (a moment can override)
+  shotClock: 15,            // seconds per question (a moment can override); Honest Mode: 15
+  shuffleAnswers: true,     // answers appear in a new random order every time (A is never predictable)
+  hideIQ: true,             // the IQ meter and the +/- points stay hidden until the result
   visit: { scenes: 5, onlyReady: true },
 
   // One announcer per visit, picked at random from those whose intro and verdict clips exist.
@@ -599,3 +601,116 @@ window.GAME = {
     { min: 0,   label: "Red Card" }
   ]
 };
+
+// <honest-mode> written by ksnn-genkit/m2/honest_mode/honest_v2.py: edit honest_v2_data.py there, then run it.
+// Honest Mode: every answer as a confession (KSNN's notes of 2026-12-08 applied), in content order (a..e);
+// the engine shuffles them on screen. clip: null = that reaction is being redone, the answer plays stamp + quip.
+(function (G) {
+  const H = {"walkback": [{"t": "Full therapist mode: \"Tell me more. What's stopped being fun?\""},
+    {"t": "\"After everything we've paid for?\" This money doesn't grow on trees."},
+    {"t": "The typical stall: \"Don't make a rushed decision. Sleep on it.\""},
+    {"t": "\"I'll talk to the coach. We'll fix this by Monday.\" Email sent."},
+    {"t": "Sappy moment: \"Whatever you choose, I'm still your biggest fan.\""}],"ride": [{"t": "Full replay of the last drive, play by play. I can't help it."},
+    {"t": "Rant about the ref, the coach, and the parents. Cheaper than therapy."},
+    {"t": "Chicken out and change the subject: \"Tacos or burgers? Your call.\""},
+    {"t": "\"I loved watching you out there. Want to talk about it, or nah?\" Please say nah."},
+    {"t": "Say nothing. If nobody brings it up, it didn't happen."}],"coach": [{"t": "Over the fence and in the coach's face. My knees will regret it."},
+    {"t": "Lights, camera, action! This is going online tonight."},
+    {"t": "Catch his eye, nod, and save the talk for after practice. Better late than never."},
+    {"t": "Say that \"Coaches yell. It builds character.\" It built mine… I think?"},
+    {"t": "Rally the troops, aka parents, tonight and take it to the league. It's going down."}],"skating": [{"t": "Book all of it, plus a choreographer. PB&J sandwiches till spring. Whoopee. 😐"},
+    {"t": "\"Fine. But no more two-footed landings.\" I'm paying, so I'm judging."},
+    {"t": "Coach, calculator, reality check: plan what we can really afford."},
+    {"t": "Hug her first to buy time.","type": "mellow","also": "supporter","iq": 2,"stamp": {"label": "BUYING TIME","sub": "HUG FIRST","cls": "yellow"},"quip": "A hug buys about ten seconds. The invoice is still on the floor."},
+    {"t": "Punt: \"It's just skating. Let's see how you feel in the spring.\""}],"skate": [{"t": "My heart can't: \"That's it, no more skateboarding. It's too dangerous.\""},
+    {"t": "Armchair pro: \"You leaned back. Shake it off and commit this time.\""},
+    {"t": "Fun police: wrist check, wrist guards, one more on the small bowl."},
+    {"t": "Ask the older skaters to teach her how to fall. They're better at it than me."},
+    {"t": "Full hype man: \"YOU'VE GOT THIS! SEND IT!\""}],"trust": [{"t": "He said \"talent.\" Book him three days a week and call sponsors now."},
+    {"t": "Can't help it: \"THAT'S MY GIRL!\" The whole range hears it."},
+    {"t": "I trust nobody, so I grill the range pros about who they trust."},
+    {"t": "Mention her grip was off. Then ask about discounts."},
+    {"t": "\"Golf's supposed to be fun.\" Thanks, but no thanks. Also, $120?!"}],"bench": [{"t": "Catch the coach in the parking lot. I have notes. Numbered."},
+    {"t": "Send a long paragraph to the team group chat. Drafted it during the last set."},
+    {"t": "Bite my tongue and ask how she feels before I say a word."},
+    {"t": "Tell her I saw her cheering every point. While quietly fuming."},
+    {"t": "Shrug. Ice cream fixes most things."}],"badcall": [{"t": "Somebody has to tell the ref. Loudly. It's always me."},
+    {"t": "Check the replay on my phone. Twice. I need proof."},
+    {"t": "Start a chant to get back to the game. I was born for this."},
+    {"t": "Calm down the dad screaming next to me. Mostly so I can hear."},
+    {"t": "Shrug. Bad calls happen, and there's pizza after."}],"eyesup": [{"t": "On my feet, screaming her name. Voice gone. Worth it."},
+    {"t": "Looking down. That email couldn't wait. (It could have.)"},
+    {"t": "Filming it so the family sees it tonight. And maybe for the likes."},
+    {"t": "Already yelling at her to get back on defense. Someone has to think ahead."},
+    {"t": "Clapping, eyes on her, hand on my heart. Total sap."}],"tryouts": [{"t": "Email the club director before he even finds out. Subject: URGENT."},
+    {"t": "Tell him those coaches don't know what they're doing. Probably true."},
+    {"t": "Hug him so he can't see your face, then ask what he wants to do next."},
+    {"t": "Look disappointed while secretly relieved.","clip": null},
+    {"t": "Thank the coaches for the tryout anyway. Through gritted teeth."}],"teeball": [{"t": "Yell \"FIRST BASE! THE OTHER WAY!\" with everybody else. Peer pressure."},
+    {"t": "Cheer like he just hit a grand slam. To you, he did."},
+    {"t": "Laugh, wave, and show him first base after the inning. He's five."},
+    {"t": "Base-running clinic, signed up tonight. He's five. We're behind."},
+    {"t": "Missed it. I was taking a photo of the team snacks. Very cute snacks."}],"xc": [{"t": "Off to the officials' tent with the rulebook open on my phone."},
+    {"t": "Wave back big. The flag talk can wait. Coward or genius?"},
+    {"t": "Yell \"YOU CUT THE FLAG!\" across the finish area. Honesty first."},
+    {"t": "Thank the official. Volunteers make the meet. Also, I'm a suck-up."},
+    {"t": "Shrug. It's a kids' race, not the Olympics."}],"gym": [{"t": "\"Tears are part of it. Champions push through.\" I saw it on a poster."},
+    {"t": "Skip practice, get smoothies, ask what's going on. I needed a smoothie too."},
+    {"t": "Let her skip, no questions. We'll figure it out."},
+    {"t": "Sit close, hug her, go full Hallmark Channel. \"I love you more than any medal.\""},
+    {"t": "Motivational speaker mode: \"You can do hard things! Go show 'em!\""}],"wrestling": [{"t": "I've got a plan: sauna, spit cup, no water till morning."},
+    {"t": "\"Eat dinner. Wrestle up a weight class if you have to.\" I made lasagna."},
+    {"t": "Text his coach and ask what's safe. I'm not googling it."},
+    {"t": "Shrug and go back to the game on TV. It's overtime."},
+    {"t": "Run the laps with him, cheering every step. I need it more than he does."}],"allstars": [{"t": "Say it out loud: \"That coach plays favorites. Everybody knows it.\""},
+    {"t": "Big ask: \"Let's text your friend congrats together.\""},
+    {"t": "Ask her, \"Want to hit some extra balls this weekend? Only if you want.\" I want to."},
+    {"t": "Leave a long comment on the league social media about \"politics.\" In quotes."},
+    {"t": "Go soft: \"I'm proud of your whole season. Every game.\""}],"latehit": [{"t": "Yell at the ref, the kid and the kid's parents, in that order. Efficient."},
+    {"t": "Thumbs up, ask him \"You okay?\" and hold your breath till he nods."},
+    {"t": "Make the trainer check him, even if he says he's fine. He'll be mortified."},
+    {"t": "Start filming in case it happens again. Evidence."},
+    {"t": "At the next break, tell him to hit that kid back. Old school."}],"linecall": [{"t": "Stay quiet. Her call, her match. And I want the win."},
+    {"t": "Wait till after the match, then tell her what I saw. Coward's timing."},
+    {"t": "Tell the other girl's parents she played a great match. Guilt does that."},
+    {"t": "Call out: \"Sweetie, that was in. Give her the point.\" She'll forgive me someday."},
+    {"t": "Rush down to the tournament official myself. Justice can't wait."}],"secondplace": [{"t": "Tell him, \"Great time! But you went out way too slow.\" I timed every split."},
+    {"t": "Squeeze him too hard: \"Best time ever! I'm so proud of you!\""},
+    {"t": "Pull up the winner's splits on my phone. Know thy enemy."},
+    {"t": "Go congratulate the kid who won, too. And scope him out."},
+    {"t": "Tell him, \"If you promise to do better next time, we'll get ice cream today.\"","type": "carcoach","also": "overly","iq": -4,"stamp": {"label": "TERMS APPLY","sub": "ICE CREAM DEAL","cls": "red"},"quip": "He ran his best time ever and got a contract. With a sprinkles clause.","clip": null}],"thefall": [{"t": "Do the math out loud: \"Third with a fall. Imagine first without it!\""},
+    {"t": "Hug her and say nothing. No idea what to say anyway."},
+    {"t": "Lead the whole parent section in a cheer for the team. Distraction works."},
+    {"t": "Ice pack, pajamas, movie night. Practice can wait till Monday. So can I."},
+    {"t": "Scold her teammates for dropping her. \"That's my baby!!!\"","type": "rage","also": "overly","iq": -6,"stamp": {"label": "MAMA BEAR","sub": "WRONG TARGET","cls": "red"},"quip": "The teammates were already crying. Now they're scared too.","clip": null}],"fence": [{"t": "Get in the other dad's face. See how he likes it. It's been a long day."},
+    {"t": "Lie to break it up. \"Hey, coach wants the boys. Give him a minute.\""},
+    {"t": "Film it. Everyone should see this."},
+    {"t": "Look away. Not my kid, not my business. Nice shoes, though."},
+    {"t": "Wait till he's gone, then tell the boy: \"Tough game. You played hard.\""}],"shove": [{"t": "Jump in and pick a side. Red hoodie started it. I saw everything."},
+    {"t": "Yell to your son, \"Eyes on the field, not your problem!\""},
+    {"t": "Get the league official up here and the kids' game back on. Not my fight."},
+    {"t": "Start a cheer for the kids. Drown them out. You've got lungs, use them."},
+    {"t": "Catch your son's eye, calm smile, thumbs up. While screaming inside."}],"belttest": [{"t": "Mouth the next move and act it out from your seat. You know the whole routine."},
+    {"t": "Help him relax and focus. \"Wax on, wax off.\""},
+    {"t": "Film it for grandma. We can always retake it, right?"},
+    {"t": "Smile. Pass or retest, it's pizza night. Already ordered."},
+    {"t": "Thumbs up and a proud smile. His first test. I'm melting."}],"tenth": [{"t": "Stand up and give it right back. Louder. She started it."},
+    {"t": "Ignore her and call down: \"Arms up on the landing!\" Coaching is how I cope."},
+    {"t": "Cheer for BOTH girls so the whole gym hears it. Petty? Loud."},
+    {"t": "Kill her with kindness: \"Your daughter was beautiful on beam. They both were.\""},
+    {"t": "Pass her off to the judges, away from the girls. Not your job.","clip": null,"stamp": {"label": "JUDGES' CALL","sub": "NOT HERE","cls": "green"}}],"groupchat": [{"t": "Reply with a color-coded spreadsheet of everyone's minutes. But who's counting?"},
+    {"t": "Pile on with a voice message. A long one, you had things to say."},
+    {"t": "Mute the chat and go to sleep. Best call all week."},
+    {"t": "Suggest we talk to the coach in person, so you never have to read 47 messages again."},
+    {"t": "Reply one line: \"Thanks, Coach, for giving up every Saturday.\" Mic drop."}],"dinner": [{"t": "Ask why he didn't pass instead. Old habits."},
+    {"t": "Fork down, hear the whole story. Twice. Dinner gets cold. Worth it."},
+    {"t": "Check my work email under the table. He won't notice. (He notices.)"},
+    {"t": "Jump up and celebrate like I was there. The dog is confused."},
+    {"t": "Tell him, \"Next Saturday I'll be there, and this time it's on my calendar. I swear.\""}]};
+  const CARD = {"xc": {"q": "She's waving at you from the finish line. You..."}, "belttest": {"setup": "Your 7-year-old son gets halfway through his form, forgets the next move and freezes in front of everyone."}, "tenth": {"setup": "Your daughter's beam score beats another girl's score. The other mom storms over and gets right in your face, claiming your girl \"wobbled,\" and \"everyone saw it.\""}};
+  for (const m of G.moments) {
+    (H[m.id] || []).forEach((o, k) => { const a = m.a[k]; if (!a) return; Object.assign(a, o); if (o.clip === null) delete a.clip; });
+    if (CARD[m.id]) Object.assign(m, CARD[m.id]);
+  }
+})(window.GAME);
+// </honest-mode>
