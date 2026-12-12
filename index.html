@@ -114,6 +114,9 @@
   .pips i { width:20px; height:5px; border-radius:2px; background:rgba(255,255,255,.25); transform:skewX(-20deg); transition:background .3s; }
   .pips i.done { background:#fff; }
   .pips i.now { background:var(--yellow); box-shadow:0 0 10px rgba(245,197,24,.7); }
+  /* a long run (review mode plays every scene) packs its pips into one strip the width of five */
+  .pips.many { width:116px; gap:2px; }
+  .pips.many i { flex:1 1 0; width:auto; min-width:0; }
   .iq { text-align:right; min-width:118px; }
   .iq .lbl { font-size:9.5px; letter-spacing:.14em; opacity:.82; font-weight:800; }
   .iq .num { display:inline-block; font-family:var(--cond); font-size:36px; font-weight:900; line-height:.92; font-variant-numeric:tabular-nums; transition:color .3s; transform-origin:100% 60%; text-shadow:0 2px 10px rgba(0,0,0,.5); }
@@ -165,6 +168,17 @@
   .qrow { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:6px; }
   .qtools { display:flex; align-items:center; gap:8px; flex:0 0 auto; }
   .qtools .pausebtn { margin-top:0; width:40px; height:40px; flex:0 0 40px; }
+  /* a pause with the question up: no cover, the answers stay in full view, the clock stops and a
+     PAUSED tag sits above it, and the pause buttons turn into play buttons (see pauseLook) */
+  .qtools { position:relative; }
+  .pausetag { position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); display:none; padding:5px 12px 4px; border-radius:999px;
+    background:var(--yellow); color:var(--ink); font-family:var(--cond); font-weight:900; font-style:italic; font-size:16px; line-height:1; letter-spacing:.1em;
+    white-space:nowrap; pointer-events:none; box-shadow:0 0 0 2px rgba(5,8,13,.55), 0 6px 18px rgba(0,0,0,.45); }
+  .stage.qpause .pausetag { display:block; }
+  .stage.qpause .choices *, .stage.qpause .choices *::before, .stage.qpause .choices *::after { animation-play-state:running !important; }
+  .stage.qpause .pausebtn { background:var(--yellow); border-color:var(--yellow); }
+  .stage.qpause .pausebtn i { display:none; }
+  .stage.qpause .pausebtn::after { content:""; margin-left:3px; border-style:solid; border-width:7px 0 7px 11px; border-color:transparent transparent transparent var(--ink); }
   .hideiq .hud .iq, .hideiq .delta { display:none !important; }
   .start .honest { font-weight:900; font-size:17px; letter-spacing:.01em; margin:0 0 6px; color:var(--yellow); }
   .q { font-family:var(--cond); font-size:27px; font-weight:800; line-height:1.02; text-shadow:0 2px 10px rgba(0,0,0,.5); }
@@ -211,6 +225,7 @@
   .skip { position:absolute; top:calc(14px + env(safe-area-inset-top)); right:14px; z-index:10; display:none; border:0; cursor:pointer; padding:8px 14px; border-radius:999px;
     background:rgba(10,18,30,.62); color:#fff; font-weight:800; font-size:13px; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
   .skip.show { display:block; }
+  .skip.low { top:auto; bottom:calc(16px + env(safe-area-inset-bottom)); }   /* the cold open keeps the HUD and its pause button up top */
   .lower { position:absolute; left:0; right:16px; bottom:22%; z-index:8; transform:translateX(-105%); transition:transform .55s cubic-bezier(.2,.9,.2,1); }
   .lower.show { transform:none; }
   .lower .k { display:inline-block; background:var(--yellow); color:var(--ink); font-weight:900; font-size:12px; letter-spacing:.16em; padding:6px 14px; }
@@ -408,7 +423,8 @@
     <div class="qrow">
       <div class="q" id="q"></div>
       <div class="qtools">
-      <button class="pausebtn" id="qPauseBtn" type="button" aria-label="Pause"><i></i><i></i></button>
+      <span class="pausetag" id="pauseTag" aria-hidden="true">PAUSED</span>
+      <button class="pausebtn" id="qPauseBtn" type="button" aria-label="Pause" aria-pressed="false"><i></i><i></i></button>
       <div class="clock" id="clock">
         <svg width="58" height="58" viewBox="0 0 56 56">
           <circle cx="28" cy="28" r="24" fill="rgba(255,255,255,.12)" stroke="rgba(255,255,255,.18)" stroke-width="5" />
@@ -494,13 +510,14 @@
   <div class="wipe" id="wipe" aria-hidden="true"><div class="wb"><div class="wt" id="wipeT"></div></div></div>
 </div>
 
-<script src="content.js?v=20261210hm"></script><!-- bump with every content change, or browsers keep the old file -->
+<script src="content.js?v=20261211a"></script><!-- bump with every content change, or browsers keep the old file -->
 <script>
 (() => {
   "use strict";
   const G = window.GAME, $ = (id) => document.getElementById(id);
   // Pause (the button by the IQ counter, or P / Esc): game time stops, so the shot clock, every wait
   // and the scene cards hold where they are, while the clips and the sound freeze (setPause below).
+  // With the question up the answers stay in full view and readable instead (pauseLook below).
   const PAUSE = { on: false, since: 0, total: 0, vids: null };
   const gameNow = () => performance.now() - PAUSE.total - (PAUSE.on ? performance.now() - PAUSE.since : 0);
   const wait = (ms) => new Promise((r) => {
@@ -512,7 +529,7 @@
   const stageEl = document.querySelector('.stage');
   stageEl.addEventListener('scroll', () => { if (stageEl.scrollTop || stageEl.scrollLeft) stageEl.scrollTo(0, 0); });
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const st = { iq: G.baseIQ, tally: {}, order: [], busy: false, loopStop: null, played: false, liveIdx: null, card: null,
+  const st = { iq: G.baseIQ, tally: {}, order: [], busy: false, asking: false, loopStop: null, played: false, liveIdx: null, card: null,
     style: new URLSearchParams(location.search).get('style') === 'live' ? 'live' : 'pixar' };
   const GOOD = ['cheerleader', 'supporter', 'balance', 'teamplayer', 'grateful'];
   // A type's tone colors its card: good (green), mid (yellow) or bad (red); content.js can set it per type.
@@ -538,17 +555,28 @@
    * G.visit.scenes scenes per visit from all of G.moments. This browser remembers what it played
    * (most recent last), so a visitor sees every scene once before any repeats, and after that the
    * longest-unseen come back first. ?scenes=all draws from every scene, ready or not;
-   * ?scenes=ride,coach plays exactly those; ?fresh forgets this browser's history. */
+   * ?scenes=ride,coach plays exactly those; ?fresh forgets this browser's history.
+   * ?review (or ?all) plays every scene in content order in one run, so the whole set can be checked
+   * without replaying; ?review=fence (or ?review=20) starts at that scene. A review run never marks a
+   * scene as seen and leaves this browser's history alone. */
   const params = new URLSearchParams(location.search);
   const SEEN = 'spiq.seen';
   const seenList = () => { try { const v = JSON.parse(localStorage.getItem(SEEN) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
   const saveSeen = (v) => { try { localStorage.setItem(SEEN, JSON.stringify(v.slice(-100))); } catch (_) {} };
-  if (params.has('fresh')) saveSeen([]);
-  st.returning = seenList().length > 0;                     // played here before: the host says "welcome back"
   const sceneKey = (m) => m.id || m.title;
+  const REVIEW = params.has('review') || params.has('all');
+  const reviewAt = (v) => {                                 // a scene id or a scene number; anything else starts at the top
+    v = String(v || '').trim().toLowerCase();
+    const k = G.moments.findIndex((m) => String(sceneKey(m)).toLowerCase() === v);
+    return k >= 0 ? k : /^\d+$/.test(v) && +v >= 1 && +v <= G.moments.length ? +v - 1 : 0;
+  };
+  const FIRST = REVIEW ? reviewAt(params.get('review') || params.get('all')) : 0;   // where the run starts in VISIT
+  if (params.has('fresh') && !REVIEW) saveSeen([]);
+  st.returning = seenList().length > 0;                     // played here before: the host says "welcome back"
   const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
   const sceneReady = (m) => have(m.clip) || have(m.still) || !!(m.live && have(m.live.clip));
   function pickVisit() {
+    if (REVIEW) return G.moments.slice();                   // review: every scene, in content order
     const per = (G.visit && G.visit.scenes) || 5, want = params.get('scenes');
     if (want && want !== 'all') {
       const set = want.split(',').map((id) => G.moments.find((m) => sceneKey(m) === id.trim())).filter(Boolean);
@@ -560,17 +588,32 @@
     const seen = seenList();
     const fresh = shuffle(pool.filter((m) => !seen.includes(sceneKey(m))));
     const old = seen.map((id) => pool.find((m) => sceneKey(m) === id)).filter(Boolean);   // longest-unseen first
-    // Scenes that share a group (the conflict scenes) never come twice in one visit: a second one
-    // waits for a later visit, and is used only if nothing else is left to fill this one.
-    const order = fresh.concat(old), take = [], held = [], groups = new Set(), want_n = Math.min(per, order.length);
-    for (const m of order) {
-      if (take.length >= want_n) break;
-      if (m.group && groups.has(m.group)) { held.push(m); continue; }
-      if (m.group) groups.add(m.group);
-      take.push(m);
-    }
-    while (take.length < want_n && held.length) take.push(held.shift());
-    return shuffle(take);
+    // Scenes that share a group (the conflict scenes) come at most one per visit. A group with as many
+    // unseen scenes as there are visits left before every scene has played puts one in this visit, so
+    // a later visit never has to take two of them.
+    const rounds = Math.ceil(fresh.length / per), count = {};
+    fresh.forEach((m) => { if (m.group) count[m.group] = (count[m.group] || 0) + 1; });
+    const due = fresh.filter((m, k) => m.group && count[m.group] >= rounds && fresh.findIndex((x) => x.group === m.group) === k);
+    // Unseen scenes fill the visit first, one per group while there are other unseen scenes to fill it,
+    // and the ones held back still come before any scene already seen. Seen scenes fill whatever is
+    // left, longest-unseen first, again one per group when there are enough. Each part is shuffled on
+    // its own, so the unseen scenes also play first.
+    const n = Math.min(per, fresh.length + old.length), take = [], groups = new Set();
+    const fill = (list) => {
+      const held = [];
+      for (const m of list) {
+        if (take.length >= n) break;
+        if (take.includes(m)) continue;
+        if (m.group && groups.has(m.group)) { held.push(m); continue; }
+        if (m.group) groups.add(m.group);
+        take.push(m);
+      }
+      while (take.length < n && held.length) take.push(held.shift());
+    };
+    fill(due.concat(fresh));
+    const f = take.length;                                  // the unseen part
+    fill(old);
+    return shuffle(take.slice(0, f)).concat(shuffle(take.slice(f)));
   }
   function markSeen(m) { const id = sceneKey(m), v = seenList().filter((x) => x !== id); v.push(id); saveSeen(v); }
   let VISIT = G.moments.slice(0, (G.visit && G.visit.scenes) || 5);   // replaced once media.json is in
@@ -583,7 +626,9 @@
     return list[Math.floor(Math.random() * list.length)];
   }
   st.host = HOSTS[0];
-  const visitReady = mediaReady.then(() => { VISIT = pickVisit(); st.host = pickHost(); });
+  // st.seenAt is the history the visit was picked from: if another tab plays scenes before this one
+  // starts, the first run picks again.
+  const visitReady = mediaReady.then(() => { VISIT = pickVisit(); st.host = pickHost(); st.seenAt = seenList().join(); });
   // ?debug: a handle for checking the rotation from the console.
   if (params.has('debug')) window.SPIQ = { visit: () => VISIT.map(sceneKey), pick: () => pickVisit().map(sceneKey), seen: seenList,
     mark: (id) => { const m = G.moments.find((x) => sceneKey(x) === id); if (m) markSeen(m); }, ready: () => G.moments.filter(sceneReady).map(sceneKey),
@@ -598,6 +643,9 @@
     const own = of(st.host), first = of(HOSTS[0]);
     return have(own) ? own : have(first) ? first : null;
   };
+  // The number read before scene i's card says "Scene N of five", so it plays only in a visit of five
+  // scenes: never in review mode or a ?scenes= test run of another length, where the card read plays alone.
+  const numRead = (i) => (REVIEW || VISIT.length !== 5 ? null : voSrc('scene' + (i + 1)));
   // Plays one read; true once it ends, false if it can't play or is stopped. It never starts under the
   // pause cover, and a pause that lands while the file is still loading (the browser then rejects
   // play() as aborted) is not a failure: the resume plays it.
@@ -921,6 +969,7 @@
   }
   function setIQ(value) { st.iq = value; showIQ(value, false); }
   function pips(i) {
+    $('pips').classList.toggle('many', VISIT.length > 6);      // more than six won't fit a phone's HUD one by one
     $('pips').innerHTML = VISIT.map((_, k) => '<i class="' + (k < i ? 'done' : k === i ? 'now' : '') + '"></i>').join('');
     $('hudMoment').textContent = 'SCENE ' + (i + 1) + ' / ' + VISIT.length;
   }
@@ -1185,9 +1234,9 @@
     const c = $('chapter'), inMs = calm() ? 0 : 1050;
     c.classList.remove('out');
     c.classList.add('show');
-    // The visit's announcer reads the card: "Scene N of five", then the card. It stays up for the read
-    // (or its reading time if the read can't play), and a tap after the minimum skips both.
-    const num = voSrc('scene' + (i + 1)), card = voSrc(m.id);
+    // The visit's announcer reads the card: "Scene N of five" (see numRead), then the card. It stays up for
+    // the read (or its reading time if the read can't play), and a tap after the minimum skips both.
+    const num = numRead(i), card = voSrc(m.id);
     if (card) {
       let live = true;                                       // a skip stops the read, and nothing after it starts
       const reading = (async () => {
@@ -1219,6 +1268,8 @@
       let settled = false, lastSec = secs;
       const settle = (idx, timedOut) => {
         if (settled) return; settled = true;
+        st.asking = false;
+        if (PAUSE.on) pauseLook();              // a pause from here on gets the cover again
         clearInterval(timer);
         document.removeEventListener('keydown', onKey);
         clock.classList.remove('hot'); $('hotedge').classList.remove('on');
@@ -1237,16 +1288,19 @@
         }
         if (left <= 0) settle(m.timeoutPick != null ? m.timeoutPick : -1, true);
       }, 50);
+      // A pick while paused (a tap on an answer, or its key) ends the pause and counts as usual.
+      const pickNow = (idx) => { if (PAUSE.on) setPause(false); settle(idx, false); };
       const onKey = (e) => {                    // A-E or 1-5 on a keyboard
-        if (PAUSE.on) return;
         const k = 'abcde'.indexOf(String(e.key).toLowerCase()), n = '12345'.indexOf(e.key), pos = k >= 0 ? k : n;
-        if (pos >= 0 && pos < order.length) settle(order[pos], false);   // the letter on screen, not the answer's index
+        if (pos >= 0 && pos < order.length) pickNow(order[pos]);   // the letter on screen, not the answer's index
       };
       document.addEventListener('keydown', onKey);
       clock.classList.remove('hot', 'beat');
       $('clockT').textContent = secs; ring.style.strokeDashoffset = '0'; ring.style.stroke = '#f5c518';
-      document.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => settle(Number(b.dataset.k), false)));
+      document.querySelectorAll('.opt').forEach((b) => b.addEventListener('click', () => pickNow(Number(b.dataset.k))));
       bars(false);
+      st.asking = true;
+      if (PAUSE.on) pauseLook();                // paused just as the question came up: the answers show anyway
       $('choices').classList.add('show');
       SFX.play('swish');
     });
@@ -1303,19 +1357,25 @@
       if (PAUSE.vo) voEl.pause();
       SFX.hold(true);
       stageEl.classList.add('paused');
-      $('pauseCover').classList.add('on');
-      $('pauseBtn').setAttribute('aria-pressed', 'true');
     } else {
       PAUSE.total += performance.now() - PAUSE.since; PAUSE.on = false;
-      $('pauseCover').classList.remove('on');
       stageEl.classList.remove('paused');
-      $('pauseBtn').setAttribute('aria-pressed', 'false');
       SFX.hold(false);
       // Every clip that is mid-segment plays on, including one the browser stopped while the page was hidden.
       pool.forEach((v) => { if ((v._stop || PAUSE.vids.includes(v)) && v.paused && !v.ended) { if (v._look) thawLook(v); v.play().catch(() => {}); } });
       if (PAUSE.vo && voEl._done) voEl.play().catch(() => {});
       PAUSE.vids = null; PAUSE.vo = false;
     }
+    pauseLook();
+  }
+  // How a pause looks. With the question up the answers stay in full view and readable (players pause
+  // to think): no cover, the shot clock stops with a PAUSED tag above it, and both pause buttons turn
+  // into play buttons. Everywhere else (clips, cards, the cold open) the cover goes over the stage.
+  function pauseLook() {
+    const q = PAUSE.on && !!st.asking;
+    $('pauseCover').classList.toggle('on', PAUSE.on && !q);
+    stageEl.classList.toggle('qpause', q);
+    ['pauseBtn', 'qPauseBtn'].forEach((id) => { const b = $(id); b.setAttribute('aria-pressed', String(PAUSE.on)); b.setAttribute('aria-label', PAUSE.on ? 'Resume' : 'Pause'); });
   }
   // Leaving the page (another app, another tab, a locked phone) pauses the game, so it waits on the
   // pause cover instead of on a clip the browser stopped. And if a browser ever stops the playing clip
@@ -1337,7 +1397,7 @@
       if (have(m.clip)) holder(m.clip);
       if (have(m.still)) new Image().src = m.still;
       // The next card's reads go into the browser cache now, so the announcer starts on cue.
-      [voSrc('scene' + (i + 1)), voSrc(m.id)].forEach((u) => { if (u) fetch(u).catch(() => {}); });
+      [numRead(i), voSrc(m.id)].forEach((u) => { if (u) fetch(u).catch(() => {}); });
       return;
     }
     const key = finalType();
@@ -1349,8 +1409,8 @@
   /* ---------- one moment ---------- */
   async function moment(i) {
     const m = VISIT[i];
-    markSeen(m);
-    await cover('SCENE ' + (i + 1), 'SPORTS PARENT IQ');
+    if (!REVIEW) markSeen(m);                                   // a review run leaves the rotation alone
+    await cover('SCENE ' + (i + 1), REVIEW ? 'REVIEW · ' + (i + 1) + ' OF ' + VISIT.length : 'SPORTS PARENT IQ');
     clearLook();
     pips(i);
     $('revealBg').classList.remove('show');
@@ -1512,7 +1572,7 @@
     $('hudMoment').textContent = 'FINAL WHISTLE';
     showSlot(null); hideStill();
     const key = finalType(), T = G.types[key], tn = tone(key), good = tn !== 'bad';
-    const band = G.bands.find((b) => st.iq >= b.min);
+    const band = G.bands.find((b) => st.iq >= b.min) || G.bands[G.bands.length - 1];   // a 25-scene review run can end below every band
     st.type = key; st.band = band.label;
     const r = $('result');
     r.style.setProperty('--glow', TONE[tn].glow);
@@ -1604,6 +1664,32 @@
     }, 560);
   }
 
+  /* ---------- the cold open (first run only) ----------
+   * content.js `coldOpen` ({ clip, seg }) plays before the host's intro on the first run after the page
+   * loads: full screen, with its sound. The HUD stays up so its pause button holds it like any clip; a tap
+   * (or Skip, Space, Enter) ends it. No config, no file or review mode: the show opens with the host. */
+  const coldClip = () => (!REVIEW && G.coldOpen && G.coldOpen.clip && have(G.coldOpen.clip) ? G.coldOpen : null);
+  async function coldOpen() {
+    const co = coldClip(), seg = co && Array.isArray(co.seg) && co.seg.length ? co.seg : [0];
+    const el = co && await cue(co.clip, seg[0] || 0);
+    if (!el) return;
+    showSlot(null); hideStill();
+    bars(true);
+    await uncover();
+    const t0 = gameNow(), skip = $('skip');
+    const end = () => { if (el._stop) el._stop(); };
+    const tap = () => { if (!PAUSE.on && gameNow() - t0 >= 600) end(); };   // not the stray second tap of a double tap on Play
+    const key = (e) => { if (e.key === ' ' || e.key === 'Enter') tap(); };
+    stageEl.addEventListener('pointerdown', tap);
+    document.addEventListener('keydown', key);
+    skip.onclick = () => { SFX.play('tap'); end(); };
+    skip.classList.add('show', 'low');
+    await playSeg(el, seg);
+    stageEl.removeEventListener('pointerdown', tap);
+    document.removeEventListener('keydown', key);
+    skip.classList.remove('show', 'low');
+  }
+
   /* ---------- the host opens the show (first run only) ---------- */
   // A returning visitor hears the host's "welcome back" when that clip exists, the intro otherwise.
   const introClip = () => (st.returning && st.host.back && have(st.host.back.clip) ? st.host.back : st.host.intro);
@@ -1624,6 +1710,7 @@
 
   /* ---------- run ---------- */
   function reset() {
+    st.asking = false;
     setPause(false);
     stopVo();
     st.cardToken = (st.cardToken || 0) + 1;
@@ -1645,13 +1732,14 @@
     await cover('KICKOFF', 'SPORTS PARENT IQ');
     await visitReady;
     if (st.played) { VISIT = pickVisit(); st.host = pickHost(); }   // "Play again": new scenes, maybe a new host
+    else if (seenList().join() !== st.seenAt) VISIT = pickVisit();   // another tab played scenes since this page loaded
     reset();
-    if (VISIT[0]) [voSrc('scene1'), voSrc(VISIT[0].id)].forEach((u) => { if (u) fetch(u).catch(() => {}); });   // the first card's reads, during the intro
+    if (VISIT[FIRST]) [numRead(FIRST), voSrc(VISIT[FIRST].id)].forEach((u) => { if (u) fetch(u).catch(() => {}); });   // the first card's reads, during the intro
     st.tally = {}; st.order = []; st.card = null; setIQ(G.baseIQ);
     $('start').classList.add('hidden');
-    if (!st.played) await intro();
+    if (!st.played) { await coldOpen(); await intro(); }       // first run after the page loads: the cold open, then the host
     st.played = true;
-    for (let i = 0; i < VISIT.length; i++) await moment(i);
+    for (let i = FIRST; i < VISIT.length; i++) await moment(i);   // FIRST is 0 unless ?review=<scene> starts further in
     st.shown = st.style;
     await result();
     st.busy = false;
@@ -1827,10 +1915,12 @@
   const start = () => { unlock(); run(); };
   $('playBtn').addEventListener('click', start);
   $('again').addEventListener('click', start);
-  // Pause: the button by the IQ counter, P or Esc; a tap anywhere (or P, Esc, Space, Enter) resumes.
+  // Pause: the button by the IQ counter (or the one by the shot clock), P or Esc; a tap anywhere on the
+  // cover (or P, Esc, Space, Enter) resumes. With the question up there is no cover: the same button
+  // again, P, Esc, Space or Enter resumes, and a tap on an answer ends the pause and counts (see ask).
   // Their pointerdown never reaches the stage, so a pause or resume tap can't also skip a scene card.
   ['pauseBtn', 'qPauseBtn', 'pauseCover'].forEach((id) => $(id).addEventListener('pointerdown', (e) => e.stopPropagation()));
-  ['pauseBtn', 'qPauseBtn'].forEach((id) => $(id).addEventListener('click', () => { if (canPause()) setPause(true); }));
+  ['pauseBtn', 'qPauseBtn'].forEach((id) => $(id).addEventListener('click', () => { if (PAUSE.on) setPause(false); else if (canPause()) setPause(true); }));
   $('pauseCover').addEventListener('click', () => setPause(false));
   document.addEventListener('keydown', (e) => {
     const k = String(e.key).toLowerCase(), toggle = k === 'p' || k === 'escape';
@@ -1843,10 +1933,22 @@
   setIQ(G.baseIQ); $('hudMoment').textContent = 'GAME DAY';
   document.body.classList.toggle('hideiq', !!G.hideIQ);
   buildMosaic();
-  visitReady.then(async () => {                // a poster frame behind the start screen, then the intro starts loading
-    pips(0); $('hudMoment').textContent = 'GAME DAY';
+  if (REVIEW) $('sin').querySelector('.kicker').textContent = 'KSNN · REVIEW · ' + (G.moments.length - FIRST) + ' SCENES';
+  // A poster frame behind the start screen, then the cold open and the intro start loading. The poster
+  // never goes up once the game has started (a slow first clip must not land over the cold open).
+  visitReady.then(async () => {
+    pips(FIRST); $('hudMoment').textContent = 'GAME DAY';
     detectLive();
-    for (const m of VISIT) if (await cue(m.clip, (m.setupSegs || [[0]])[0][0])) break;
+    for (const m of VISIT.slice(FIRST)) {
+      if (st.busy) break;
+      const el = have(m.clip) && holder(m.clip);
+      if (!el || !(await ready(el))) continue;
+      await seek(el, (m.setupSegs || [[0]])[0][0]);
+      if (!st.busy) { frameMedia(el, null); raise(el); }
+      break;
+    }
+    const co = coldClip();
+    if (co) holder(co.clip);
     const ic = introClip();
     if (ic && have(ic.clip)) holder(ic.clip);
   });

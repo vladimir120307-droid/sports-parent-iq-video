@@ -26,7 +26,9 @@
  * Each visit plays `visit.scenes` scenes from `moments`, and a visitor sees every scene once
  * before any repeats (kept in the browser). With `onlyReady`, a scene joins the rotation once
  * its clip or still exists. ?scenes=all plays from every scene, ?scenes=ride,coach plays
- * those, ?fresh forgets which scenes this browser has seen.
+ * those, ?fresh forgets which scenes this browser has seen. ?review (or ?all) plays every
+ * scene in this file's order in one run, for checking them all, and never touches what this
+ * browser has seen; ?review=fence starts at that scene.
  */
 window.GAME = {
   baseIQ: 100,
@@ -34,6 +36,12 @@ window.GAME = {
   shuffleAnswers: true,     // answers appear in a new random order every time (A is never predictable)
   hideIQ: true,             // the IQ meter and the +/- points stay hidden until the result
   visit: { scenes: 5, onlyReady: true },
+
+  // The cold open: this clip plays full screen, with its sound, right after KICKOFF and before the
+  // host's intro, on the first run after the page loads (not on "Play again", not in review mode).
+  // A tap skips it. `seg` is [from, to] in seconds. Remove this line (or the file) and the game
+  // opens with the host as before.
+  coldOpen: { clip: "clip.mp4", seg: [0, 13.65] },
 
   // One announcer per visit, picked at random from those whose intro and verdict clips exist.
   // `back` is the "welcome back" intro for a returning visitor; without it they hear the intro.
@@ -555,7 +563,7 @@ window.GAME = {
                    line: "You bring the energy. All of it. To everyone.",
                    desc: "Loud, intense and always “coaching” from the sidelines. Criticizes refs, coaches and other parents. Turns every game into a drama.",
                    plus: "Nobody cares about the game more than you do.", watch: "Your kid can hear you. So can the next field.",
-                   reveal: { clip: "clip.mp4", seg: [11.30, 13.65] } },
+                   reveal: { clip: "clip.mp4", seg: [0, 13.65] } },   // her whole clip, looped and muted behind the card
     phone:       { name: "The Phone Zone Parent", tone: "bad",
                    line: "You've attended every game, in the legal sense.",
                    desc: "More focused on their phone than the game. Scrolling, texting, posting and missing every moment that really matters.",
@@ -678,11 +686,11 @@ window.GAME = {
     {"t": "Squeeze him too hard: \"Best time ever! I'm so proud of you!\""},
     {"t": "Pull up the winner's splits on my phone. Know thy enemy."},
     {"t": "Go congratulate the kid who won, too. And scope him out."},
-    {"t": "Tell him, \"If you promise to do better next time, we'll get ice cream today.\"","type": "carcoach","also": "overly","iq": -4,"stamp": {"label": "TERMS APPLY","sub": "ICE CREAM DEAL","cls": "red"},"quip": "He ran his best time ever and got a contract. With a sprinkles clause.","clip": null}],"thefall": [{"t": "Do the math out loud: \"Third with a fall. Imagine first without it!\""},
+    {"t": "Tell him, \"If you promise to do better next time, we'll get ice cream today.\"","type": "carcoach","also": "overly","iq": -4,"stamp": {"label": "TERMS APPLY","sub": "ICE CREAM DEAL","cls": "red"},"quip": "He ran his best time ever and got a contract. With a sprinkles clause."}],"thefall": [{"t": "Do the math out loud: \"Third with a fall. Imagine first without it!\""},
     {"t": "Hug her and say nothing. No idea what to say anyway."},
     {"t": "Lead the whole parent section in a cheer for the team. Distraction works."},
     {"t": "Ice pack, pajamas, movie night. Practice can wait till Monday. So can I."},
-    {"t": "Scold her teammates for dropping her. \"That's my baby!!!\"","type": "rage","also": "overly","iq": -6,"stamp": {"label": "MAMA BEAR","sub": "WRONG TARGET","cls": "red"},"quip": "The teammates were already crying. Now they're scared too.","clip": null}],"fence": [{"t": "Get in the other dad's face. See how he likes it. It's been a long day."},
+    {"t": "Scold her teammates for dropping her. \"That's my baby!!!\"","type": "rage","also": "overly","iq": -6,"stamp": {"label": "MAMA BEAR","sub": "WRONG TARGET","cls": "red"},"quip": "The teammates were already crying. Now they're scared too."}],"fence": [{"t": "Get in the other dad's face. See how he likes it. It's been a long day."},
     {"t": "Lie to break it up. \"Hey, coach wants the boys. Give him a minute.\""},
     {"t": "Film it. Everyone should see this."},
     {"t": "Look away. Not my kid, not my business. Nice shoes, though."},
